@@ -44,7 +44,7 @@ Open `http://localhost:3000` in your browser.
 Health check endpoint: `http://localhost:3000/api/health`.
 
 ### Running Tests
-To run the automated test suite (33 tests covering authentication, roles, operations, backups, and email):
+To run the automated test suite (35 tests covering authentication, roles, operations, backups, and email):
 ```powershell
 npm test
 ```
