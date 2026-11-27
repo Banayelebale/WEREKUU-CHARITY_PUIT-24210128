@@ -1,8 +1,33 @@
 import nodemailer from "nodemailer";
 
 export function createOtpEmailSender(env = process.env, fetchImpl = globalThis.fetch) {
+  const from = env.MAIL_FROM?.trim() || "Hostel Management System <no-reply@haven-hostel.test>";
+
+  // ── 1. Gmail (highest priority) ──────────────────────────────────────
+  const gmailUser = env.GMAIL_USER?.trim();
+  const gmailAppPassword = env.GMAIL_APP_PASSWORD?.trim();
+
+  if (gmailUser && gmailAppPassword) {
+    const transport = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: gmailUser,
+        pass: gmailAppPassword,
+      },
+    });
+
+    const gmailFrom = `Hostel Management System <${gmailUser}>`;
+
+    return async ({ to, code }) => transport.sendMail({
+      from: gmailFrom,
+      to,
+      subject: "Your HMS Verification Code",
+      html: `<p>Your 6-digit verification code is: <strong>${code}</strong></p>`,
+    });
+  }
+
+  // ── 2. Resend API ────────────────────────────────────────────────────
   const resendApiKey = env.RESEND_API_KEY?.trim();
-  const from = env.MAIL_FROM?.trim() || "Haven Hostel <no-reply@haven-hostel.test>";
 
   if (resendApiKey) {
     return async ({ to, code }) => {
@@ -15,8 +40,8 @@ export function createOtpEmailSender(env = process.env, fetchImpl = globalThis.f
         body: JSON.stringify({
           from,
           to: [to],
-          subject: "Your Haven Hostel sign-in code",
-          text: `Your Haven Hostel verification code is ${code}.\n\nIt expires in five minutes. If you did not try to sign in, you can ignore this email.`
+          subject: "Your HMS Verification Code",
+          html: `<p>Your 6-digit verification code is: <strong>${code}</strong></p>`
         }),
         signal: AbortSignal.timeout(10_000)
       });
@@ -27,6 +52,7 @@ export function createOtpEmailSender(env = process.env, fetchImpl = globalThis.f
     };
   }
 
+  // ── 3. Generic SMTP ──────────────────────────────────────────────────
   const host = env.SMTP_HOST?.trim();
   if (host) {
     const configuredPort = env.SMTP_PORT?.trim();
@@ -66,19 +92,20 @@ export function createOtpEmailSender(env = process.env, fetchImpl = globalThis.f
     return async ({ to, code }) => transport.sendMail({
       from,
       to,
-      subject: "Your Haven Hostel sign-in code",
-      text: `Your Haven Hostel verification code is ${code}.\n\nIt expires in five minutes. If you did not try to sign in, you can ignore this email.`
+      subject: "Your HMS Verification Code",
+      html: `<p>Your 6-digit verification code is: <strong>${code}</strong></p>`
     });
   }
 
+  // ── 4. Production error / Dev fallback ───────────────────────────────
   if (env.NODE_ENV === "production") {
-    console.error("OTP email delivery is unavailable. Configure RESEND_API_KEY or SMTP settings.");
+    console.error("OTP email delivery is unavailable. Configure GMAIL_USER + GMAIL_APP_PASSWORD, RESEND_API_KEY, or SMTP settings.");
     return async () => {
       throw new Error("OTP email delivery is not configured.");
     };
   }
 
-  console.warn("No SMTP or Resend API key configured. Falling back to development console OTP mode.");
+  console.warn("No email provider configured. Falling back to development console OTP mode.");
   return async ({ to, code }) => {
     console.log("\n========================================");
     console.log(`[DEV/DEMO OTP for ${to}]: ${code}`);

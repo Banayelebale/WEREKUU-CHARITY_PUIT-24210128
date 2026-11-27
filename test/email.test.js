@@ -28,8 +28,8 @@ test("Resend HTTP API sends OTP without requiring SMTP configuration", async () 
   assert.deepEqual(JSON.parse(request[1].body), {
     from: "Haven <login@example.test>",
     to: ["student@example.test"],
-    subject: "Your Haven Hostel sign-in code",
-    text: "Your Haven Hostel verification code is 123456.\n\nIt expires in five minutes. If you did not try to sign in, you can ignore this email."
+    subject: "Your HMS Verification Code",
+    html: "<p>Your 6-digit verification code is: <strong>123456</strong></p>"
   });
 });
 
