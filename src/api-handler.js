@@ -6,6 +6,7 @@ import { createConfigBackupStore } from "./backups.js";
 import { bootstrapInitialAdmin } from "./bootstrap-admin.js";
 import { createOtpEmailSender } from "./email.js";
 import { createOperations } from "./operations.js";
+import { ensureRoomInventory } from "./room-inventory.js";
 import db from "./db.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,6 +29,7 @@ export async function ensureDatabaseReady() {
     const schemaPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "schema.sql");
     const schema = fs.readFileSync(schemaPath, "utf8");
     await db.exec(schema);
+    await ensureRoomInventory(db);
     await bootstrapInitialAdmin(db);
     isDbReady = true;
   } catch (err) {

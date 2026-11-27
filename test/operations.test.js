@@ -60,31 +60,28 @@ test("room managers can create rooms for assignments and invalid or unauthorized
   try {
     const created = await fixture.operations.createRoom(2, {
       roomNumber: " B-202 ",
-      capacity: "4",
       gender: "male",
       monthlyRate: "125.50"
     });
     assert.equal(created.status, 201);
     assert.equal((await fixture.operations.createRoom(2, {
       roomNumber: "b-202",
-      capacity: "4",
       gender: "male"
     })).status, 409);
     assert.equal((await fixture.operations.createRoom(3, {
       roomNumber: "B-203",
-      capacity: "4",
       gender: "male"
     })).status, 403);
     assert.equal((await fixture.operations.createRoom(2, {
       roomNumber: "B-204",
-      capacity: "0",
+      capacity: "4",
       gender: "male"
     })).status, 400);
 
     const dashboard = (await fixture.operations.dashboard(2)).body;
     const room = dashboard.rooms.find((entry) => entry.room_number === "B-202");
-    assert.equal(room.capacity, 4);
-    assert.equal(room.available, 4);
+    assert.equal(room.capacity, 6);
+    assert.equal(room.available, 6);
     assert.equal(room.monthly_rate_cents, 12550);
     assert.equal((await fixture.operations.assignRoom(2, 2, room.id)).status, 200);
   } finally {
@@ -99,7 +96,9 @@ test("only Main Admin and Hall Master can check students in/out and room capacit
     assert.equal((await fixture.operations.checkIn(2, 2)).status, 409);
     assert.equal((await fixture.operations.checkOut(2, 2)).status, 409);
     assert.equal((await fixture.operations.checkOut(2, 1)).status, 200);
-    assert.equal((await fixture.operations.checkIn(2, 2)).status, 200);
+    const checkedIn = await fixture.operations.checkIn(2, 2);
+    assert.equal(checkedIn.status, 200);
+    assert.match(checkedIn.body.message, /Room A-101 is full \(0 beds left\)/);
     assert.equal((await fixture.operations.checkIn(2, 2)).status, 409);
     assert.equal((await fixture.operations.checkOut(2, 2)).status, 200);
     const logCount = await fixture.db.prepare(
@@ -151,6 +150,7 @@ test("students submit Haven Hall registrations and staff allocate, move, and vie
     const roomDetails = await fixture.operations.roomDetails(2, 2);
     assert.equal(roomDetails.status, 200);
     assert.equal(roomDetails.body.room.occupied, 1);
+    assert.equal(roomDetails.body.room.available, 3);
     assert.equal(roomDetails.body.residents.some((resident) => resident.student_name === "New Student"), true);
 
     assert.equal((await fixture.operations.assignRoom(2, registrationId, null)).status, 409);
@@ -159,6 +159,9 @@ test("students submit Haven Hall registrations and staff allocate, move, and vie
     const dashboard = (await fixture.operations.dashboard(2)).body;
     assert.equal(dashboard.stats.checked_in, 1);
     assert.equal(dashboard.rooms.find((room) => room.id === 3).occupied, 0);
+    const checkedOut = dashboard.checkedOut.find((resident) => resident.id === registrationId);
+    assert.equal(checkedOut.room_number, "B-204");
+    assert.ok(checkedOut.check_out_at);
   } finally {
     fixture.close();
   }

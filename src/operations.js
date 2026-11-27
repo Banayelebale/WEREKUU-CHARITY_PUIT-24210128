@@ -1,4 +1,5 @@
 import { effectiveRole } from "./roles.js";
+import { ROOM_CAPACITY } from "./room-inventory.js";
 
 async function getActiveUser(db, userId) {
   const user = await db.prepare(
@@ -129,7 +130,12 @@ export function createOperations(db) {
     return {
       status: 200,
       body: {
-        room: { ...room, occupied: Number(room.occupied), pending: Number(room.pending) },
+        room: {
+          ...room,
+          occupied: Number(room.occupied),
+          pending: Number(room.pending),
+          available: Math.max(0, room.capacity - Number(room.occupied))
+        },
         residents
       }
     };
@@ -142,15 +148,15 @@ export function createOperations(db) {
     }
 
     const roomNumber = typeof input.roomNumber === "string" ? input.roomNumber.trim() : "";
-    const capacity = Number(input.capacity);
     const gender = input.gender;
     const monthlyRate = String(input.monthlyRate ?? "0");
     if (!roomNumber || roomNumber.length > 30 ||
-        !Number.isSafeInteger(capacity) || capacity < 1 || capacity > 100 ||
+        (input.capacity !== undefined && Number(input.capacity) !== ROOM_CAPACITY) ||
         !["male", "female"].includes(gender) ||
         !/^\d{1,7}(?:\.\d{1,2})?$/.test(monthlyRate)) {
-      return { status: 400, body: { error: "Enter a room number, capacity from 1 to 100, room gender, and a valid monthly rate." } };
+      return { status: 400, body: { error: `Enter a room number, room gender, and a valid monthly rate. Rooms hold ${ROOM_CAPACITY} students.` } };
     }
+    const capacity = ROOM_CAPACITY;
     const monthlyRateCents = Math.round(Number(monthlyRate) * 100);
     if (!Number.isSafeInteger(monthlyRateCents)) {
       return { status: 400, body: { error: "Enter a valid monthly rate." } };
@@ -172,7 +178,7 @@ export function createOperations(db) {
          VALUES (?, 'hostel.room_created', 'room', ?, ?)`
       ).run(actorId, String(result.lastInsertRowid), JSON.stringify({ roomNumber, capacity, gender }));
       await db.exec("COMMIT");
-      return { status: 201, body: { message: `Room ${roomNumber} created.`, roomId: Number(result.lastInsertRowid) } };
+      return { status: 201, body: { message: `Room ${roomNumber} created with ${ROOM_CAPACITY} beds.`, roomId: Number(result.lastInsertRowid) } };
     } catch (error) {
       await db.exec("ROLLBACK");
       throw error;
@@ -344,7 +350,7 @@ export function createOperations(db) {
         await db.exec("ROLLBACK");
         return { status: 409, body: { error: "Assign a room before checking in." } };
       }
-      const room = await db.prepare("SELECT capacity, gender, is_active FROM rooms WHERE id = ?").get(resident.room_id);
+      const room = await db.prepare("SELECT room_number, capacity, gender, is_active FROM rooms WHERE id = ?").get(resident.room_id);
       const occRow = await db.prepare(
         "SELECT COUNT(*) AS count FROM hostel_registrations WHERE room_id = ? AND status = 'checked_in'"
       ).get(resident.room_id);
@@ -364,7 +370,11 @@ export function createOperations(db) {
          VALUES (?, 'hostel.checked_in', 'registration', ?, ?)`
       ).run(actorId, String(registrationId), JSON.stringify({ student: resident.student_name }));
       await db.exec("COMMIT");
-      return { status: 200, body: { message: `${resident.student_name} checked in.` } };
+      const bedsLeft = room.capacity - occupancy - 1;
+      const roomMessage = bedsLeft === 0
+        ? `Room ${room.room_number} is full (0 beds left).`
+        : `Room ${room.room_number} has ${bedsLeft} beds left.`;
+      return { status: 200, body: { message: `${resident.student_name} checked in. ${roomMessage}` } };
     } catch (error) {
       await db.exec("ROLLBACK");
       throw error;

@@ -452,7 +452,14 @@ function renderDashboard(data) {
     fill.style.width = `${room.capacity ? Math.min(100, room.occupied / room.capacity * 100) : 0}%`;
     meter.append(fill);
     row.append(meter);
-    addText(row, "small", "", `${room.occupied}/${room.capacity} occupied · ${room.available} free`);
+    addText(
+      row,
+      "small",
+      room.available === 0 ? "room-full" : "",
+      room.available === 0
+        ? `${room.occupied}/${room.capacity} occupied · FULL`
+        : `${room.occupied}/${room.capacity} occupied · ${room.available} beds left`
+    );
     roomList.append(row);
   }
   if (!rooms.length) {
@@ -474,17 +481,7 @@ function renderDashboard(data) {
     roomNumberField.append(roomNumber);
     form.append(roomNumberField);
 
-    const capacityField = document.createElement("label");
-    capacityField.textContent = "Bed capacity";
-    const capacity = document.createElement("input");
-    capacity.name = "capacity";
-    capacity.type = "number";
-    capacity.min = "1";
-    capacity.max = "100";
-    capacity.step = "1";
-    capacity.required = true;
-    capacityField.append(capacity);
-    form.append(capacityField);
+    addText(form, "p", "room-capacity-note", "Each room holds 6 students.");
 
     const genderField = document.createElement("label");
     genderField.textContent = "Room gender";
@@ -631,7 +628,12 @@ function renderDashboardDetail(detail) {
       button.dataset.roomId = String(room.id);
       addText(button, "strong", "", `Room ${room.room_number}`);
       addText(button, "span", "", `${room.occupied}/${room.capacity} occupied`);
-      addText(button, "small", "", `${room.available} available bed(s)`);
+      addText(
+        button,
+        "small",
+        room.available === 0 ? "room-full" : "",
+        room.available === 0 ? "FULL · 0 beds left" : `${room.available} beds left`
+      );
       const meter = document.createElement("span");
       meter.className = "room-meter";
       const fill = document.createElement("span");
@@ -650,14 +652,19 @@ function renderDashboardDetail(detail) {
     : detail === "pending"
       ? dashboardData.pending
       : dashboardData.checkedOut;
-  renderResidentDetailList(residents ?? []);
+  const emptyMessage = detail === "check-ins"
+    ? "No students are checked in yet. Check in an assigned student from Pending."
+    : detail === "check-outs"
+      ? "No students have checked out yet."
+      : "No pending students to show.";
+  renderResidentDetailList(residents ?? [], emptyMessage);
 }
 
-function renderResidentDetailList(residents) {
+function renderResidentDetailList(residents, emptyMessage = "No residents to show.") {
   const container = document.createElement("div");
   container.className = "dashboard-detail-page";
   if (!residents.length) {
-    addText(container, "p", "admin-empty", "No residents to show.");
+    addText(container, "p", "admin-empty", emptyMessage);
     dashboardContent.append(container);
     return;
   }
@@ -667,7 +674,29 @@ function renderResidentDetailList(residents) {
     card.className = "dashboard-card detail-record";
     addText(card, "h3", "dashboard-card-title", resident.student_name);
     addText(card, "p", "detail-summary", `${resident.student_email} · ${resident.status.replaceAll("_", " ")}`);
-    addText(card, "p", "", `${resident.hall_name} · ${resident.room_number ? `Room ${resident.room_number}` : "No room assigned"}`);
+    const details = document.createElement("dl");
+    details.className = "resident-detail-grid";
+    const isCheckedOut = resident.status === "checked_out";
+    const detailValues = [
+      ["Registration", resident.id],
+      ["Phone", resident.student_phone],
+      ["Gender", resident.gender?.replaceAll("_", " ")],
+      ["Hall", resident.hall_name],
+      [isCheckedOut ? "Previous room" : "Room", resident.room_number ? `Room ${resident.room_number}` : "No room assigned"],
+      ["Checked in", resident.check_in_at],
+      ["Checked out", resident.check_out_at],
+      ["Emergency contact", resident.emergency_contact_name],
+      ["Emergency phone", resident.emergency_contact_phone],
+      ["Notes", resident.notes],
+      ["Registered", resident.created_at]
+    ];
+    for (const [label, value] of detailValues) {
+      const item = document.createElement("div");
+      addText(item, "dt", "", label);
+      addText(item, "dd", "", value || "Not provided");
+      details.append(item);
+    }
+    card.append(details);
     if (canManage && resident.status !== "checked_out") {
       const actions = document.createElement("div");
       actions.className = "resident-actions detail-actions";
@@ -686,7 +715,10 @@ function renderResidentDetailList(residents) {
       for (const room of availableRooms) {
         const option = document.createElement("option");
         option.value = String(room.id);
-        option.textContent = `${room.room_number} (${room.available} free)`;
+        option.textContent = room.available === 0
+          ? `${room.room_number} (FULL)`
+          : `${room.room_number} (${room.available} beds left)`;
+        option.disabled = room.available === 0 && room.id !== resident.room_id;
         roomSelect.append(option);
       }
       actions.append(roomSelect);
@@ -825,7 +857,10 @@ function renderResidentList(filter) {
       for (const room of availableRooms) {
         const option = document.createElement("option");
         option.value = String(room.id);
-        option.textContent = `${room.room_number} (${room.available} free)`;
+        option.textContent = room.available === 0
+          ? `${room.room_number} (FULL)`
+          : `${room.room_number} (${room.available} beds left)`;
+        option.disabled = room.available === 0 && room.id !== resident.room_id;
         roomSelect.append(option);
       }
       actions.append(roomSelect);
@@ -848,7 +883,9 @@ async function loadRoomDetails(roomId) {
     const result = await api(`/api/rooms/${roomId}`, undefined, "GET");
     dashboardContent.replaceChildren();
     dashboardTitle.textContent = `Room ${result.room.room_number}`;
-    dashboardSubtitle.textContent = `${result.room.occupied}/${result.room.capacity} occupied · ${result.room.pending} pending`;
+    dashboardSubtitle.textContent = result.room.available === 0
+      ? `${result.room.occupied}/${result.room.capacity} occupied · FULL · 0 beds left`
+      : `${result.room.occupied}/${result.room.capacity} occupied · ${result.room.available} beds left · ${result.room.pending} pending`;
     const page = document.createElement("section");
     page.className = "dashboard-detail-page";
     const back = document.createElement("button");
@@ -860,7 +897,14 @@ async function loadRoomDetails(roomId) {
     const card = document.createElement("article");
     card.className = "dashboard-card";
     addText(card, "h3", "dashboard-card-title", `Room ${result.room.room_number}`);
-    addText(card, "p", "detail-summary", `${result.room.occupied}/${result.room.capacity} occupied · ${result.room.pending} pending`);
+    addText(
+      card,
+      "p",
+      result.room.available === 0 ? "detail-summary room-full" : "detail-summary",
+      result.room.available === 0
+        ? `${result.room.occupied}/${result.room.capacity} occupied · FULL · 0 beds left`
+        : `${result.room.occupied}/${result.room.capacity} occupied · ${result.room.available} beds left · ${result.room.pending} pending`
+    );
     for (const resident of result.residents) {
       addText(card, "p", "", `${resident.student_name} · ${resident.status.replaceAll("_", " ")}`);
     }
@@ -927,7 +971,7 @@ if (dashboardContent) {
       if (actionButton.dataset.action === "check-in" || actionButton.dataset.action === "check-out") {
         const path = actionButton.dataset.action === "check-in" ? "check-in" : "check-out";
         const result = await api(`/api/registrations/${registrationId}/${path}`, {});
-        await loadDashboard();
+        await renderCurrentRoute();
         showDashboardMessage(result.message);
       }
     } catch (error) {
@@ -944,7 +988,7 @@ if (dashboardContent) {
         { roomId: Number(roomSelect.value) },
         "PATCH"
       );
-      await loadDashboard();
+      await renderCurrentRoute();
       showDashboardMessage(result.message);
     } catch (error) {
       showDashboardMessage(error.message, true);
@@ -963,7 +1007,7 @@ if (dashboardContent) {
         isRoomForm ? "/api/rooms" : "/api/registrations",
         Object.fromEntries(new FormData(form))
       );
-      await loadDashboard();
+      await renderCurrentRoute();
       showDashboardMessage(result.message);
     } catch (error) {
       showDashboardMessage(error.message, true);

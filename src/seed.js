@@ -1,4 +1,5 @@
 import db from "./db.js";
+import { ROOM_CAPACITY } from "./room-inventory.js";
 
 async function seed() {
   await db.exec("BEGIN IMMEDIATE");
@@ -8,8 +9,10 @@ async function seed() {
        VALUES (?, ?, ?, ?)`
     );
     for (let room = 1; room <= 15; room += 1) {
-      await insertRoom.run(`A-${String(room).padStart(3, "0")}`, 4, 45000, room % 2 ? "male" : "female");
+      await insertRoom.run(`A-${String(room).padStart(3, "0")}`, ROOM_CAPACITY, 45000, room % 2 ? "male" : "female");
     }
+    await db.prepare("UPDATE rooms SET capacity = ? WHERE capacity != ?")
+      .run(ROOM_CAPACITY, ROOM_CAPACITY);
 
     const hasDemoData = await db.prepare(
       "SELECT 1 FROM hostel_registrations WHERE student_email = ? LIMIT 1"

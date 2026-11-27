@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import db from "./db.js";
+import { ensureRoomInventory } from "./room-inventory.js";
 
 const schemaPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "schema.sql");
 const schema = fs.readFileSync(schemaPath, "utf8");
@@ -66,5 +67,6 @@ for (const [name, definition] of registrationMigrations) {
     await db.exec(`ALTER TABLE hostel_registrations ADD COLUMN ${name} ${definition}`);
   }
 }
+await ensureRoomInventory(db);
 console.log("Database schema is up to date.");
 db.close();
