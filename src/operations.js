@@ -135,6 +135,50 @@ export function createOperations(db) {
     };
   }
 
+  async function createRoom(actorId, input) {
+    const actor = await getActiveUser(db, actorId);
+    if (!canManageResidents(actor)) {
+      return { status: actor ? 403 : 401, body: { error: actor ? "Hall Master/Mistress or Main Admin role required." : "Sign in required." } };
+    }
+
+    const roomNumber = typeof input.roomNumber === "string" ? input.roomNumber.trim() : "";
+    const capacity = Number(input.capacity);
+    const gender = input.gender;
+    const monthlyRate = String(input.monthlyRate ?? "0");
+    if (!roomNumber || roomNumber.length > 30 ||
+        !Number.isSafeInteger(capacity) || capacity < 1 || capacity > 100 ||
+        !["male", "female"].includes(gender) ||
+        !/^\d{1,7}(?:\.\d{1,2})?$/.test(monthlyRate)) {
+      return { status: 400, body: { error: "Enter a room number, capacity from 1 to 100, room gender, and a valid monthly rate." } };
+    }
+    const monthlyRateCents = Math.round(Number(monthlyRate) * 100);
+    if (!Number.isSafeInteger(monthlyRateCents)) {
+      return { status: 400, body: { error: "Enter a valid monthly rate." } };
+    }
+    await db.exec("BEGIN IMMEDIATE");
+    try {
+      const existing = await db.prepare("SELECT id FROM rooms WHERE room_number = ? COLLATE NOCASE").get(roomNumber);
+      if (existing) {
+        await db.exec("ROLLBACK");
+        return { status: 409, body: { error: "A room with that number already exists." } };
+      }
+
+      const result = await db.prepare(
+        `INSERT INTO rooms (room_number, capacity, monthly_rate_cents, gender)
+         VALUES (?, ?, ?, ?)`
+      ).run(roomNumber, capacity, monthlyRateCents, gender);
+      await db.prepare(
+        `INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details_json)
+         VALUES (?, 'hostel.room_created', 'room', ?, ?)`
+      ).run(actorId, String(result.lastInsertRowid), JSON.stringify({ roomNumber, capacity, gender }));
+      await db.exec("COMMIT");
+      return { status: 201, body: { message: `Room ${roomNumber} created.`, roomId: Number(result.lastInsertRowid) } };
+    } catch (error) {
+      await db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   async function reports(userId) {
     const user = await getActiveUser(db, userId);
     if (!user) return { status: 401, body: { error: "Sign in required." } };
@@ -362,5 +406,5 @@ export function createOperations(db) {
     }
   }
 
-  return { dashboard, roomDetails, reports, registerResident, assignRoom, checkIn, checkOut };
+  return { dashboard, roomDetails, createRoom, reports, registerResident, assignRoom, checkIn, checkOut };
 }

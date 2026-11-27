@@ -13,6 +13,7 @@ A modern, cloud-ready hostel management system built with Node.js, serverless SQ
   - **Student**: Account registration and personal Haven Hall status tracking.
 - **Two-Factor Authentication**: Passwords hashed with Argon2id + server pepper; 6-digit OTP delivery via HTTPS email API (Resend) or local Mailpit/demo code. Expired codes can be resent after password confirmation; the previous code is invalidated.
 - **Hostel Operations**: Room capacity validation, gender segregation checks, room reassignments, check-ins, and check-outs.
+- **Room Setup**: Main Admins and Hall Masters can add rooms from the operations dashboard before assigning residents.
 - **Automated Audit Logging**: Append-only audit events tracking account updates, check-ins, check-outs, and role assignments.
 - **Multi-Platform Support**: Responsive web application + native Android mobile application.
 
@@ -94,6 +95,7 @@ Because Vercel is a serverless platform with an ephemeral filesystem, we use **T
 4. Click **Deploy**.
 5. Vercel will build and deploy your site. You will receive a live URL (e.g., `https://haven-hms.vercel.app`).
    - The database tables will be created automatically on the first request!
+   - Add your real room inventory from the operations dashboard; demo rooms are only created by the optional local demo seed script.
    - You can sign in using your configured initial admin credentials.
    - With `DEMO_OTP` unset or `false`, OTP codes are sent to the email address on the account. Configure a working Resend or SMTP sender before signing in.
 

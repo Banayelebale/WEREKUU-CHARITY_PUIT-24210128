@@ -436,7 +436,8 @@ function renderDashboard(data) {
   addText(roomCard, "h3", "dashboard-card-title", "Rooms");
   const roomList = document.createElement("div");
   roomList.className = "room-list";
-  for (const room of data.rooms ?? []) {
+  const rooms = data.rooms ?? [];
+  for (const room of rooms) {
     const row = document.createElement("div");
     row.className = "room-row";
     const open = document.createElement("button");
@@ -454,7 +455,70 @@ function renderDashboard(data) {
     addText(row, "small", "", `${room.occupied}/${room.capacity} occupied · ${room.available} free`);
     roomList.append(row);
   }
+  if (!rooms.length) {
+    addText(roomList, "p", "admin-empty", "No rooms set up yet. Add a room below to enable student assignments.");
+  }
   roomCard.append(roomList);
+  if (!data.readOnly && dashboardRole !== "hall_president") {
+    const form = document.createElement("form");
+    form.className = "room-creation-form";
+    form.dataset.action = "create-room";
+    addText(form, "h4", "", "Add a room");
+
+    const roomNumberField = document.createElement("label");
+    roomNumberField.textContent = "Room number";
+    const roomNumber = document.createElement("input");
+    roomNumber.name = "roomNumber";
+    roomNumber.maxLength = 30;
+    roomNumber.required = true;
+    roomNumberField.append(roomNumber);
+    form.append(roomNumberField);
+
+    const capacityField = document.createElement("label");
+    capacityField.textContent = "Bed capacity";
+    const capacity = document.createElement("input");
+    capacity.name = "capacity";
+    capacity.type = "number";
+    capacity.min = "1";
+    capacity.max = "100";
+    capacity.step = "1";
+    capacity.required = true;
+    capacityField.append(capacity);
+    form.append(capacityField);
+
+    const genderField = document.createElement("label");
+    genderField.textContent = "Room gender";
+    const gender = document.createElement("select");
+    gender.name = "gender";
+    gender.required = true;
+    for (const [value, label] of [["", "Choose gender"], ["female", "Female"], ["male", "Male"]]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      gender.append(option);
+    }
+    genderField.append(gender);
+    form.append(genderField);
+
+    const rateField = document.createElement("label");
+    rateField.textContent = "Monthly rate";
+    const rate = document.createElement("input");
+    rate.name = "monthlyRate";
+    rate.type = "number";
+    rate.min = "0";
+    rate.step = "0.01";
+    rate.value = "0";
+    rate.required = true;
+    rateField.append(rate);
+    form.append(rateField);
+
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "button button-primary";
+    submit.textContent = "Add room";
+    form.append(submit);
+    roomCard.append(form);
+  }
   columns.append(roomCard);
 
   const residentCard = document.createElement("article");
@@ -613,9 +677,13 @@ function renderResidentDetailList(residents) {
       roomSelect.setAttribute("aria-label", `Room for ${resident.student_name}`);
       const placeholder = document.createElement("option");
       placeholder.value = "";
-      placeholder.textContent = resident.room_number ? `Room ${resident.room_number}` : "Assign room";
+      placeholder.textContent = resident.room_number
+        ? `Room ${resident.room_number}`
+        : dashboardData.rooms?.length ? "Assign room" : "No rooms available";
       roomSelect.append(placeholder);
-      for (const room of dashboardData.rooms ?? []) {
+      const availableRooms = dashboardData.rooms ?? [];
+      roomSelect.disabled = availableRooms.length === 0;
+      for (const room of availableRooms) {
         const option = document.createElement("option");
         option.value = String(room.id);
         option.textContent = `${room.room_number} (${room.available} free)`;
@@ -748,9 +816,13 @@ function renderResidentList(filter) {
       roomSelect.setAttribute("aria-label", `Room for ${resident.student_name}`);
       const defaultOption = document.createElement("option");
       defaultOption.value = "";
-      defaultOption.textContent = resident.room_number ? `Room ${resident.room_number}` : "Assign room";
+      defaultOption.textContent = resident.room_number
+        ? `Room ${resident.room_number}`
+        : dashboardData.rooms?.length ? "Assign room" : "No rooms available";
       roomSelect.append(defaultOption);
-      for (const room of dashboardData.rooms ?? []) {
+      const availableRooms = dashboardData.rooms ?? [];
+      roomSelect.disabled = availableRooms.length === 0;
+      for (const room of availableRooms) {
         const option = document.createElement("option");
         option.value = String(room.id);
         option.textContent = `${room.room_number} (${room.available} free)`;
@@ -880,13 +952,17 @@ if (dashboardContent) {
   });
 
   dashboardContent.addEventListener("submit", async (event) => {
-    const form = event.target.closest("form[data-action='register-resident']");
-    if (!form) return;
+    const form = event.target.closest("form[data-action]");
+    if (!form || !["register-resident", "create-room"].includes(form.dataset.action)) return;
     event.preventDefault();
     const submit = form.querySelector("button[type='submit']");
     submit.disabled = true;
     try {
-      const result = await api("/api/registrations", Object.fromEntries(new FormData(form)));
+      const isRoomForm = form.dataset.action === "create-room";
+      const result = await api(
+        isRoomForm ? "/api/rooms" : "/api/registrations",
+        Object.fromEntries(new FormData(form))
+      );
       await loadDashboard();
       showDashboardMessage(result.message);
     } catch (error) {

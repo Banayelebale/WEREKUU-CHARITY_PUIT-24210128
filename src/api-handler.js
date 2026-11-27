@@ -128,6 +128,21 @@ export async function handleApiRequest(request, response) {
       return;
     }
 
+    if (request.method === "POST" && pathname === "/api/rooms") {
+      const user = await auth.currentUser(request);
+      if (!user) {
+        sendJson(response, { status: 401, body: { error: "Sign in required." } });
+        return;
+      }
+      const body = await readJson(request);
+      if (body.error) {
+        sendJson(response, { status: body.status, body: { error: body.error } });
+        return;
+      }
+      sendJson(response, await operations.createRoom(user.id, body));
+      return;
+    }
+
     if (request.method === "GET" && pathname === "/api/reports") {
       const user = await auth.currentUser(request);
       sendJson(response, user

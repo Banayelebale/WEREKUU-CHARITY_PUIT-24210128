@@ -55,6 +55,43 @@ test("dashboard and reports enforce roles and only expose a student's own record
   }
 });
 
+test("room managers can create rooms for assignments and invalid or unauthorized requests are rejected", async () => {
+  const fixture = await createFixture();
+  try {
+    const created = await fixture.operations.createRoom(2, {
+      roomNumber: " B-202 ",
+      capacity: "4",
+      gender: "male",
+      monthlyRate: "125.50"
+    });
+    assert.equal(created.status, 201);
+    assert.equal((await fixture.operations.createRoom(2, {
+      roomNumber: "b-202",
+      capacity: "4",
+      gender: "male"
+    })).status, 409);
+    assert.equal((await fixture.operations.createRoom(3, {
+      roomNumber: "B-203",
+      capacity: "4",
+      gender: "male"
+    })).status, 403);
+    assert.equal((await fixture.operations.createRoom(2, {
+      roomNumber: "B-204",
+      capacity: "0",
+      gender: "male"
+    })).status, 400);
+
+    const dashboard = (await fixture.operations.dashboard(2)).body;
+    const room = dashboard.rooms.find((entry) => entry.room_number === "B-202");
+    assert.equal(room.capacity, 4);
+    assert.equal(room.available, 4);
+    assert.equal(room.monthly_rate_cents, 12550);
+    assert.equal((await fixture.operations.assignRoom(2, 2, room.id)).status, 200);
+  } finally {
+    fixture.close();
+  }
+});
+
 test("only Main Admin and Hall Master can check students in/out and room capacity is enforced", async () => {
   const fixture = await createFixture();
   try {
